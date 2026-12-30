@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#172b3a">
+  <meta name="description" content="免稅店櫃檯專用多國匯率換算工具">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <title>Duty Free 匯率換算</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#17212b;background:#f4f6f8;font-synthesis:none}
+    *{box-sizing:border-box} body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+    header{background:#172b3a;color:white;padding:20px 18px 18px}
+    header .eyebrow{font-size:12px;letter-spacing:.12em;opacity:.75;font-weight:700}
+    h1{font-size:24px;margin:5px 0 3px} header p{font-size:12px;opacity:.75;margin:0}
+    main{max-width:620px;margin:auto;padding:14px 14px 32px}
+    .tabs{display:grid;grid-template-columns:1fr 1fr;background:#e5eaf0;padding:4px;border-radius:14px;gap:4px;margin-bottom:14px}
+    .tabs button{border:0;background:transparent;padding:12px 8px;border-radius:11px;font-size:14px;font-weight:700;color:#52616d}
+    .tabs button.active{background:white;color:#172b3a;box-shadow:0 1px 4px #0001}
+    .panel,.result-card{background:white;border:1px solid #e4e9ed;border-radius:17px;padding:15px;margin-bottom:13px}
+    label{font-size:13px;color:#61717d;font-weight:650;display:block;margin-bottom:8px}
+    input,select{width:100%;border:1px solid #d7dfe5;border-radius:12px;padding:13px 12px;font:inherit;font-size:22px;font-weight:700;color:#17212b;background:white;outline:none}
+    select{font-size:16px;padding:12px}
+    input:focus,select:focus{border-color:#537b93;box-shadow:0 0 0 3px #537b9318}
+    .quick{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+    .quick button,.small-btn{border:1px solid #dbe2e8;background:#f8fafb;color:#344653;border-radius:10px;padding:8px 10px;font-weight:650}
+    .section-title{font-size:15px;font-weight:800;margin:17px 2px 8px}
+    .rate-row{display:flex;align-items:center;justify-content:space-between;padding:12px 2px;border-bottom:1px solid #edf0f2;gap:10px}
+    .rate-row:last-child{border-bottom:0}
+    .country{display:flex;align-items:center;gap:10px;min-width:0}
+    .flag{font-size:25px}.country strong{display:block;font-size:14px}.country small{color:#7b8993;font-size:11px}
+    .value{text-align:right;font-size:18px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+    .muted{font-size:11px;color:#7a8993;margin-top:3px;text-align:right}
+    .answer{background:#eef5f8;border:1px solid #d9e7ee;border-radius:15px;padding:15px;margin-top:12px}
+    .answer .big{font-size:29px;font-weight:850;color:#17394d;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+    .status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#6d7d87;margin:12px 2px}
+    .refresh{border:0;background:#e9f0f4;color:#24485b;border-radius:10px;padding:8px 11px;font-weight:700}
+    .notice{font-size:11px;line-height:1.55;color:#73818b;padding:4px 3px}
+    .error{color:#9b4b32}.hidden{display:none}
+    footer{text-align:center;color:#8a969e;font-size:10px;padding:10px}
+    @media(min-width:520px){main{padding-top:20px}.panel,.result-card{padding:18px}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="eyebrow">DUTY FREE · COUNTER TOOL</div>
+  <h1>匯率換算</h1>
+  <p>日圓與 8 種常用貨幣快速換算</p>
+</header>
+<main>
+  <div class="tabs" role="tablist">
+    <button id="tabOut" class="active" type="button">日圓 → 外幣</button>
+    <button id="tabIn" type="button">外幣 → 日圓</button>
+  </div>
+
+  <section id="outPanel">
+    <div class="panel">
+      <label for="jpyAmount">商品價格・日本日圓（JPY）</label>
+      <input id="jpyAmount" type="number" inputmode="decimal" min="0" step="any" value="30000">
+      <div class="quick">
+        <button data-jpy="10000">¥10,000</button><button data-jpy="20000">¥20,000</button>
+        <button data-jpy="30000">¥30,000</button><button data-jpy="50000">¥50,000</button>
+        <button data-jpy="100000">¥100,000</button>
+      </div>
+    </div>
+    <div class="section-title">各國換算金額</div>
+    <div class="result-card" id="outResults"></div>
+  </section>
+
+  <section id="inPanel" class="hidden">
+    <div class="panel">
+      <label for="foreignCurrency">客人預算・選擇貨幣</label>
+      <select id="foreignCurrency"></select>
+      <label for="foreignAmount" style="margin-top:14px">輸入客人預算</label>
+      <input id="foreignAmount" type="number" inputmode="decimal" min="0" step="any" value="5000">
+      <div class="quick">
+        <button data-budget="1000">1,000</button><button data-budget="3000">3,000</button>
+        <button data-budget="5000">5,000</button><button data-budget="10000">10,000</button>
+        <button data-budget="20000">20,000</button>
+      </div>
+      <div class="answer">
+        <label>預算約可購買的日圓金額</label>
+        <div class="big" id="jpyAnswer">—</div>
+        <div class="muted" id="formula"></div>
+      </div>
+    </div>
+    <div class="section-title">其他國家相同面額的日圓參考</div>
+    <div class="result-card" id="inResults"></div>
+  </section>
+
+  <div class="status">
+    <div><div id="rateStatus">正在取得最新匯率…</div><div id="rateDate"></div></div>
+    <button class="refresh" id="refreshBtn" type="button">↻ 更新匯率</button>
+  </div>
+  <p class="notice" id="notice">匯率為參考中間價，並非信用卡、現金兌換或航空免稅店結帳匯率。資料來源：Frankfurter API（歐洲央行等公開參考資料）；週末及假日可能不更新。</p>
+  <footer>Duty Free Currency · 可加入 Android 主畫面使用</footer>
+</main>
+<script>
+const currencies = [
+ {code:"TWD",name:"台灣",flag:"🇹🇼",symbol:"NT$",digits:0},
+ {code:"CNY",name:"中國",flag:"🇨🇳",symbol:"¥",digits:2},
+ {code:"KRW",name:"韓國",flag:"🇰🇷",symbol:"₩",digits:0},
+ {code:"USD",name:"美國",flag:"🇺🇸",symbol:"$",digits:2},
+ {code:"THB",name:"泰國",flag:"🇹🇭",symbol:"฿",digits:2},
+ {code:"PHP",name:"菲律賓",flag:"🇵🇭",symbol:"₱",digits:2},
+ {code:"SGD",name:"新加坡",flag:"🇸🇬",symbol:"S$",digits:2},
+ {code:"HKD",name:"香港",flag:"🇭🇰",symbol:"HK$",digits:2}
+];
+const $=id=>document.getElementById(id);
+let rates={}; // units of foreign currency per 1 JPY
+let rateDate="",lastUpdated="";
+const fmt=(n,d=2)=>Number(n).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:0});
+const cachedKey="dutyfree-jpy-rates-v1";
+function populateSelect(){
+ $("foreignCurrency").innerHTML=currencies.map(c=>`<option value="${c.code}">${c.flag} ${c.name} (${c.code})</option>`).join("");
+}
+function render(){
+ const amount=Number($("jpyAmount").value)||0;
+ $("outResults").innerHTML=currencies.map(c=>{
+   const r=rates[c.code];
+   const v=r===undefined?null:amount*r;
+   return `<div class="rate-row"><div class="country"><span class="flag">${c.flag}</span><div><strong>${c.name}</strong><small>${c.code}</small></div></div><div><div class="value">${v===null?"—":c.symbol+fmt(v,c.digits)}</div><div class="muted">參考換算</div></div></div>`;
+ }).join("");
+ const code=$("foreignCurrency").value||"TWD", c=currencies.find(x=>x.code===code), r=rates[code];
+ const budget=Number($("foreignAmount").value)||0;
+ $("jpyAnswer").textContent=r? "¥"+fmt(budget/r,0):"匯率尚未載入";
+ $("formula").textContent=r?`${c.symbol}${fmt(budget,c.digits)} ÷ ${r} = JPY`:"請連線更新匯率";
+ $("inResults").innerHTML=currencies.map(x=>{
+   const rx=rates[x.code], v=rx?budget/rx:null;
+   return `<div class="rate-row"><div class="country"><span class="flag">${x.flag}</span><div><strong>${x.name}</strong><small>${x.code}</small></div></div><div class="value">${v===null?"—":"¥"+fmt(v,0)}</div></div>`;
+ }).join("");
+}
+function showStatus(message,err=false){
+ $("rateStatus").textContent=message;
+ $("rateStatus").className=err?"error":"";
+}
+function saveCache(){
+ const data={rates,rateDate,lastUpdated};
+ try{localStorage.setItem(cachedKey,JSON.stringify(data));}catch(e){}
+}
+function loadCache(){
+ try{
+  const data=JSON.parse(localStorage.getItem(cachedKey)||"null");
+  if(data&&data.rates){rates=data.rates;rateDate=data.rateDate||"";lastUpdated=data.lastUpdated||"";return true;}
+ }catch(e){}
+ return false;
+}
+async function updateRates(force=false){
+ const now=Date.now();
+ if(!force && lastUpdated && now-Number(lastUpdated)<20*60*60*1000){render();return;}
+ showStatus("正在更新匯率…");
+ $("refreshBtn").disabled=true;
+ try{
+  const symbols=currencies.map(c=>c.code).join(",");
+  const response=await fetch(`https://api.frankfurter.dev/v1/latest?base=JPY&symbols=${symbols}`,{cache:"no-store"});
+  if(!response.ok) throw new Error("匯率服務暫時無法使用");
+  const data=await response.json();
+  if(!data.rates || !data.date) throw new Error("匯率資料格式不正確");
+  rates=data.rates; rateDate=data.date; lastUpdated=String(Date.now()); saveCache(); render();
+  showStatus("✓ 匯率已更新");
+  $("rateDate").textContent=`資料日期：${rateDate} · 查詢時間：${new Date(Number(lastUpdated)).toLocaleString("zh-TW")}`;
+ }catch(e){
+  if(!Object.keys(rates).length) loadCache();
+  render();
+  showStatus(Object.keys(rates).length?"無法連線，使用上次儲存的匯率":"匯率載入失敗，請檢查網路",true);
+  $("rateDate").textContent=rateDate?`上次資料日期：${rateDate}`:"尚無可用匯率資料";
+ }finally{$("refreshBtn").disabled=false;}
+}
+function switchMode(mode){
+ const out=mode==="out";
+ $("outPanel").classList.toggle("hidden",!out);
+ $("inPanel").classList.toggle("hidden",out);
+ $("tabOut").classList.toggle("active",out);
+ $("tabIn").classList.toggle("active",!out);
+}
+$("tabOut").onclick=()=>switchMode("out");
+$("tabIn").onclick=()=>switchMode("in");
+$("jpyAmount").addEventListener("input",render);
+$("foreignAmount").addEventListener("input",render);
+$("foreignCurrency").addEventListener("change",render);
+document.querySelectorAll("[data-jpy]").forEach(b=>b.onclick=()=>{$("jpyAmount").value=b.dataset.jpy;render();});
+document.querySelectorAll("[data-budget]").forEach(b=>b.onclick=()=>{$("foreignAmount").value=b.dataset.budget;render();});
+$("refreshBtn").onclick=()=>updateRates(true);
+populateSelect();
+const hasCache=loadCache();
+if(hasCache){
+ render();showStatus("已載入上次儲存匯率");
+ $("rateDate").textContent=`上次資料日期：${rateDate||"未知"} · 正在檢查更新…`;
+}else{render();}
+updateRates();
+if("serviceWorker" in navigator && location.protocol.startsWith("http")){
+ window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+}
+</script>
+</body>
+</html>
