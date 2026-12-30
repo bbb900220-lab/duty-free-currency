@@ -37,6 +37,14 @@
     .status{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:11px;color:#6d7d87;margin:12px 2px}
     .refresh{border:0;background:#e9f0f4;color:#24485b;border-radius:10px;padding:8px 11px;font-weight:700}
     .notice{font-size:11px;line-height:1.55;color:#73818b;padding:4px 3px}
+    .manage{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 10px}
+    .manage button{border:1px solid #dbe2e8;background:#f8fafb;color:#344653;border-radius:10px;padding:9px 12px;font-weight:700}
+    .manage .hint{font-size:11px;color:#7a8993}
+    .currency-tools{display:flex;gap:8px;margin-top:10px}
+    .currency-tools select{flex:1;min-width:0;font-size:14px}
+    .currency-tools button{border:0;border-radius:11px;padding:0 15px;background:#17394d;color:white;font-weight:750}
+    .rate-row .remove{border:0;background:transparent;color:#9b6a60;font-size:18px;padding:4px 7px}
+    .empty{padding:14px;text-align:center;color:#82909a;font-size:13px}
     .error{color:#9b4b32}.hidden{display:none}
     footer{text-align:center;color:#8a969e;font-size:10px;padding:10px}
     @media(min-width:520px){main{padding-top:20px}.panel,.result-card{padding:18px}}
@@ -46,7 +54,7 @@
 <header>
   <div class="eyebrow">DUTY FREE · COUNTER TOOL</div>
   <h1>匯率換算</h1>
-  <p>日圓與 8 種常用貨幣快速換算</p>
+  <p>日圓與自訂多國貨幣快速換算</p>
 </header>
 <main>
   <div class="tabs" role="tablist">
@@ -65,6 +73,13 @@
       </div>
     </div>
     <div class="section-title">各國換算金額</div>
+    <div class="manage"><button id="manageCurrencies" type="button">＋ 新增／管理貨幣</button><span class="hint">可隨時加入或移除顯示貨幣</span></div>
+    <div id="currencyManager" class="panel hidden">
+      <label for="currencySearch">搜尋並新增貨幣（輸入中文、英文或代碼）</label>
+      <input id="currencySearch" type="search" placeholder="例如：EUR、歐元、Euro" style="font-size:15px;font-weight:500">
+      <div class="currency-tools"><select id="currencyPicker" size="1"><option value="">載入貨幣清單中…</option></select><button id="addCurrency" type="button">加入</button></div>
+      <p class="notice">新增後會自動更新匯率。若該貨幣沒有可用的參考匯率，會顯示「暫無資料」。</p>
+    </div>
     <div class="result-card" id="outResults"></div>
   </section>
 
@@ -97,101 +112,57 @@
   <footer>Duty Free Currency · 可加入 Android 主畫面使用</footer>
 </main>
 <script>
-const currencies = [
- {code:"TWD",name:"台灣",flag:"🇹🇼",symbol:"NT$",digits:0},
- {code:"CNY",name:"中國",flag:"🇨🇳",symbol:"¥",digits:2},
- {code:"KRW",name:"韓國",flag:"🇰🇷",symbol:"₩",digits:0},
- {code:"USD",name:"美國",flag:"🇺🇸",symbol:"$",digits:2},
- {code:"THB",name:"泰國",flag:"🇹🇭",symbol:"฿",digits:2},
- {code:"PHP",name:"菲律賓",flag:"🇵🇭",symbol:"₱",digits:2},
- {code:"SGD",name:"新加坡",flag:"🇸🇬",symbol:"S$",digits:2},
- {code:"HKD",name:"香港",flag:"🇭🇰",symbol:"HK$",digits:2}
+const defaults = [
+ {code:"TWD",name:"台灣・新台幣",flag:"🇹🇼",symbol:"NT$",digits:0},
+ {code:"CNY",name:"中國・人民幣",flag:"🇨🇳",symbol:"¥",digits:2},
+ {code:"KRW",name:"韓國・韓元",flag:"🇰🇷",symbol:"₩",digits:0},
+ {code:"USD",name:"美國・美元",flag:"🇺🇸",symbol:"$",digits:2},
+ {code:"THB",name:"泰國・泰銖",flag:"🇹🇭",symbol:"฿",digits:2},
+ {code:"PHP",name:"菲律賓・披索",flag:"🇵🇭",symbol:"₱",digits:2},
+ {code:"SGD",name:"新加坡・新幣",flag:"🇸🇬",symbol:"S$",digits:2},
+ {code:"HKD",name:"香港・港幣",flag:"🇭🇰",symbol:"HK$",digits:2}
 ];
 const $=id=>document.getElementById(id);
-let rates={}; // units of foreign currency per 1 JPY
-let rateDate="",lastUpdated="";
+let currencies=[...defaults], allCurrencies=[], rates={}, rateDate="", lastUpdated="";
 const fmt=(n,d=2)=>Number(n).toLocaleString("en-US",{maximumFractionDigits:d,minimumFractionDigits:0});
-const cachedKey="dutyfree-jpy-rates-v1";
-function populateSelect(){
- $("foreignCurrency").innerHTML=currencies.map(c=>`<option value="${c.code}">${c.flag} ${c.name} (${c.code})</option>`).join("");
-}
+const cachedKey="dutyfree-jpy-rates-v2", currencyKey="dutyfree-selected-currencies-v2";
+function saveCurrencies(){try{localStorage.setItem(currencyKey,JSON.stringify(currencies));}catch(e){}}
+function loadCurrencies(){try{const a=JSON.parse(localStorage.getItem(currencyKey)||"null");if(Array.isArray(a)&&a.length)currencies=a;}catch(e){}}
+function populateSelect(){const s=$("foreignCurrency"),old=s.value;s.innerHTML=currencies.map(c=>`<option value="${c.code}">${c.flag||"💱"} ${c.name} (${c.code})</option>`).join("");if(currencies.some(c=>c.code===old))s.value=old;}
 function render(){
  const amount=Number($("jpyAmount").value)||0;
- $("outResults").innerHTML=currencies.map(c=>{
-   const r=rates[c.code];
-   const v=r===undefined?null:amount*r;
-   return `<div class="rate-row"><div class="country"><span class="flag">${c.flag}</span><div><strong>${c.name}</strong><small>${c.code}</small></div></div><div><div class="value">${v===null?"—":c.symbol+fmt(v,c.digits)}</div><div class="muted">參考換算</div></div></div>`;
- }).join("");
- const code=$("foreignCurrency").value||"TWD", c=currencies.find(x=>x.code===code), r=rates[code];
- const budget=Number($("foreignAmount").value)||0;
- $("jpyAnswer").textContent=r? "¥"+fmt(budget/r,0):"匯率尚未載入";
- $("formula").textContent=r?`${c.symbol}${fmt(budget,c.digits)} ÷ ${r} = JPY`:"請連線更新匯率";
- $("inResults").innerHTML=currencies.map(x=>{
-   const rx=rates[x.code], v=rx?budget/rx:null;
-   return `<div class="rate-row"><div class="country"><span class="flag">${x.flag}</span><div><strong>${x.name}</strong><small>${x.code}</small></div></div><div class="value">${v===null?"—":"¥"+fmt(v,0)}</div></div>`;
- }).join("");
+ $("outResults").innerHTML=currencies.map(c=>{const r=rates[c.code],v=r==null?null:amount*r;return `<div class="rate-row"><div class="country"><span class="flag">${c.flag||"💱"}</span><div><strong>${c.name}</strong><small>${c.code}</small></div></div><div><div class="value">${v===null?"—":c.symbol+fmt(v,c.digits??2)}</div><div class="muted">${v===null?"暫無匯率資料":"參考換算"}</div></div><button class="remove" type="button" data-remove="${c.code}" aria-label="移除${c.code}">×</button></div>`;}).join("")||'<div class="empty">尚未加入貨幣，請新增。</div>';
+ const code=$("foreignCurrency").value||currencies[0]?.code,c=currencies.find(x=>x.code===code),r=rates[code],budget=Number($("foreignAmount").value)||0;
+ $("jpyAnswer").textContent=r?"¥"+fmt(budget/r,0):"匯率尚未載入";
+ $("formula").textContent=r&&c?`${c.symbol}${fmt(budget,c.digits??2)} ÷ ${r} = JPY`:"請連線更新匯率";
+ $("inResults").innerHTML=currencies.map(x=>{const rx=rates[x.code],v=rx?budget/rx:null;return `<div class="rate-row"><div class="country"><span class="flag">${x.flag||"💱"}</span><div><strong>${x.name}</strong><small>${x.code}</small></div></div><div class="value">${v===null?"—":"¥"+fmt(v,0)}</div></div>`;}).join("")||'<div class="empty">尚未加入貨幣。</div>';
 }
-function showStatus(message,err=false){
- $("rateStatus").textContent=message;
- $("rateStatus").className=err?"error":"";
-}
-function saveCache(){
- const data={rates,rateDate,lastUpdated};
- try{localStorage.setItem(cachedKey,JSON.stringify(data));}catch(e){}
-}
-function loadCache(){
- try{
-  const data=JSON.parse(localStorage.getItem(cachedKey)||"null");
-  if(data&&data.rates){rates=data.rates;rateDate=data.rateDate||"";lastUpdated=data.lastUpdated||"";return true;}
- }catch(e){}
- return false;
-}
+function showStatus(m,err=false){$("rateStatus").textContent=m;$("rateStatus").className=err?"error":"";}
+function saveCache(){try{localStorage.setItem(cachedKey,JSON.stringify({rates,rateDate,lastUpdated}));}catch(e){}}
+function loadCache(){try{const d=JSON.parse(localStorage.getItem(cachedKey)||"null");if(d?.rates){rates=d.rates;rateDate=d.rateDate||"";lastUpdated=d.lastUpdated||"";return true;}}catch(e){}return false;}
 async function updateRates(force=false){
- const now=Date.now();
- if(!force && lastUpdated && now-Number(lastUpdated)<20*60*60*1000){render();return;}
- showStatus("正在更新匯率…");
- $("refreshBtn").disabled=true;
+ const now=Date.now();if(!force&&lastUpdated&&now-Number(lastUpdated)<20*60*60*1000){render();return;}
+ showStatus("正在更新匯率…");$("refreshBtn").disabled=true;
  try{
-  const symbols=currencies.map(c=>c.code).join(",");
-  const response=await fetch(`https://api.frankfurter.dev/v1/latest?base=JPY&symbols=${symbols}`,{cache:"no-store"});
-  if(!response.ok) throw new Error("匯率服務暫時無法使用");
-  const data=await response.json();
-  if(!data.rates || !data.date) throw new Error("匯率資料格式不正確");
-  rates=data.rates; rateDate=data.date; lastUpdated=String(Date.now()); saveCache(); render();
-  showStatus("✓ 匯率已更新");
-  $("rateDate").textContent=`資料日期：${rateDate} · 查詢時間：${new Date(Number(lastUpdated)).toLocaleString("zh-TW")}`;
- }catch(e){
-  if(!Object.keys(rates).length) loadCache();
-  render();
-  showStatus(Object.keys(rates).length?"無法連線，使用上次儲存的匯率":"匯率載入失敗，請檢查網路",true);
-  $("rateDate").textContent=rateDate?`上次資料日期：${rateDate}`:"尚無可用匯率資料";
- }finally{$("refreshBtn").disabled=false;}
+  const quotes=currencies.map(c=>c.code).join(",");
+  const response=await fetch(`https://api.frankfurter.dev/v2/rates?base=JPY&quotes=${encodeURIComponent(quotes)}`,{cache:"no-store"});
+  if(!response.ok)throw new Error("匯率服務暫時無法使用");
+  const rows=await response.json();if(!Array.isArray(rows))throw new Error("匯率資料格式不正確");
+  const next={};let newest="";for(const row of rows){if(row.quote&&Number.isFinite(Number(row.rate)))next[row.quote]=Number(row.rate);if(row.date&&row.date>newest)newest=row.date;}
+  rates=next;rateDate=newest;lastUpdated=String(Date.now());saveCache();render();showStatus("✓ 匯率已更新");$("rateDate").textContent=`資料日期：${rateDate||"依各貨幣來源"} · 查詢時間：${new Date(Number(lastUpdated)).toLocaleString("zh-TW")}`;
+ }catch(e){render();showStatus(Object.keys(rates).length?"無法連線，使用上次儲存的匯率":"匯率載入失敗，請檢查網路",true);$("rateDate").textContent=rateDate?`上次資料日期：${rateDate}`:"尚無可用匯率資料";}
+ finally{$("refreshBtn").disabled=false;}
 }
-function switchMode(mode){
- const out=mode==="out";
- $("outPanel").classList.toggle("hidden",!out);
- $("inPanel").classList.toggle("hidden",out);
- $("tabOut").classList.toggle("active",out);
- $("tabIn").classList.toggle("active",!out);
-}
-$("tabOut").onclick=()=>switchMode("out");
-$("tabIn").onclick=()=>switchMode("in");
-$("jpyAmount").addEventListener("input",render);
-$("foreignAmount").addEventListener("input",render);
-$("foreignCurrency").addEventListener("change",render);
-document.querySelectorAll("[data-jpy]").forEach(b=>b.onclick=()=>{$("jpyAmount").value=b.dataset.jpy;render();});
-document.querySelectorAll("[data-budget]").forEach(b=>b.onclick=()=>{$("foreignAmount").value=b.dataset.budget;render();});
-$("refreshBtn").onclick=()=>updateRates(true);
-populateSelect();
-const hasCache=loadCache();
-if(hasCache){
- render();showStatus("已載入上次儲存匯率");
- $("rateDate").textContent=`上次資料日期：${rateDate||"未知"} · 正在檢查更新…`;
-}else{render();}
-updateRates();
-if("serviceWorker" in navigator && location.protocol.startsWith("http")){
- window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-}
+async function loadCurrencyList(){try{const r=await fetch("https://api.frankfurter.dev/v2/currencies",{cache:"no-store"});if(!r.ok)throw new Error();const a=await r.json();allCurrencies=a.map(x=>({code:x.iso_code,name:x.name,symbol:x.symbol||x.iso_code,digits:2,flag:"💱"})).sort((x,y)=>x.code.localeCompare(y.code));filterCurrencyOptions();}catch(e){$("currencyPicker").innerHTML='<option value="">無法載入清單，請稍後重試</option>';}}
+function filterCurrencyOptions(){const q=$("currencySearch").value.trim().toLowerCase(),chosen=new Set(currencies.map(c=>c.code));const found=allCurrencies.filter(c=>!chosen.has(c.code)&&(!q||c.code.toLowerCase().includes(q)||c.name.toLowerCase().includes(q))).slice(0,100);$("currencyPicker").innerHTML=found.length?found.map(c=>`<option value="${c.code}">${c.code} · ${c.name}</option>`).join(""):'<option value="">沒有符合的貨幣</option>';}
+function addCurrency(){const code=$("currencyPicker").value,c=allCurrencies.find(x=>x.code===code);if(!c)return;currencies.push(c);saveCurrencies();populateSelect();filterCurrencyOptions();render();lastUpdated="";updateRates(true);}
+function removeCurrency(code){if(currencies.length<=1){alert("至少保留一種貨幣。");return;}currencies=currencies.filter(c=>c.code!==code);saveCurrencies();populateSelect();filterCurrencyOptions();render();lastUpdated="";updateRates(true);}
+function switchMode(mode){const out=mode==="out";$("outPanel").classList.toggle("hidden",!out);$("inPanel").classList.toggle("hidden",out);$("tabOut").classList.toggle("active",out);$("tabIn").classList.toggle("active",!out);}
+$("tabOut").onclick=()=>switchMode("out");$("tabIn").onclick=()=>switchMode("in");$("jpyAmount").addEventListener("input",render);$("foreignAmount").addEventListener("input",render);$("foreignCurrency").addEventListener("change",render);
+document.querySelectorAll("[data-jpy]").forEach(b=>b.onclick=()=>{$("jpyAmount").value=b.dataset.jpy;render();});document.querySelectorAll("[data-budget]").forEach(b=>b.onclick=()=>{$("foreignAmount").value=b.dataset.budget;render();});
+$("refreshBtn").onclick=()=>updateRates(true);$("manageCurrencies").onclick=()=>$("currencyManager").classList.toggle("hidden");$("currencySearch").addEventListener("input",filterCurrencyOptions);$("addCurrency").onclick=addCurrency;$("outResults").addEventListener("click",e=>{const b=e.target.closest("[data-remove]");if(b)removeCurrency(b.dataset.remove);});
+loadCurrencies();populateSelect();loadCache();render();if(Object.keys(rates).length){showStatus("已載入上次儲存匯率");$("rateDate").textContent=`上次資料日期：${rateDate||"未知"} · 正在檢查更新…`;}updateRates();loadCurrencyList();
+if("serviceWorker" in navigator&&location.protocol.startsWith("http")){window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));}
 </script>
 </body>
 </html>
